@@ -11,7 +11,8 @@ which logs one line per `/mcp` request (`docker logs supersync 2>&1 | grep "MCP 
 and reads `TRACKER_NAME` for the tool descriptions; previous override
 `docker-compose.fork.yml.0ae7861756.bak`.
 Current catalog release: `supersync-fork:353f4f12d2`, deployed 2026-11-21 with
-the page from `/Users/lilly/code/career-tracker` commit `ef0eac1`.
+the page from `/Users/lilly/code/career-tracker` commit `ef0eac1`. Page now at
+commit `9b8aca2` (Work Fit tab, 2026-11-28; see below).
 
 ## What it is
 
@@ -162,6 +163,28 @@ verification confirmed both picker groupings and the two new XP values.
 Only `tracker.js` was replaced, without a container restart or server/API change.
 The previous script is retained at
 `/root/supersync/releases/categories-20261121/tracker.js.before`.
+
+## Work Fit tab (2026-11-28)
+
+Page commit `9b8aca2` adds a third tab, **Work Fit**, taken from
+`career_leverage_concrete_v12.html`. The operator asked for the tracker itself
+to stay unchanged: `tracker.js` was not replaced (sha256 `657332c5…`, mtime
+Nov 21), and `index.html` only gained the Work Fit CSS, tab button, section and
+a `<script src="/tracker/work-fit.js">` after `tracker.js`. The new
+`work-fit.js` switches the third tab on top of tracker.js's two-tab switcher
+and stores evaluations in browser localStorage (`career-leverage-fit-v1`),
+never in the tracker document. The existing `/tracker/:file` route serves it;
+no server or image change.
+
+- Smoke: 10 new Work Fit checks failed against the `ef0eac1` page, then
+  **71 passed, 0 failed, 0 skipped** (production CSP, zero CSP errors).
+- Live: host and container hashes match the commit
+  (`index.html` `7840c379…`, `work-fit.js` `a5ba945c…`). Anonymous responses
+  unchanged: `/tracker` 302, `/tracker/` 200 sign-in shell, `/tracker/tracker.js`,
+  `/tracker/work-fit.js` and `/api/tracker` 401. A signed-in render on the live
+  host was not checked by the deploying session.
+- Rollback: `cp releases/workfit-20261128/index.html.before tracker-page/index.html`
+  in `/root/supersync`, then reload open tabs; `work-fit.js` can stay (unreferenced).
 
 ## Rollback original tracker installation
 
