@@ -37,6 +37,7 @@ import { CalendarIntegrationEvent } from './calendar-integration.model';
 import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { TaskArchiveService } from '../archive/task-archive.service';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 
 describe('CalendarIntegrationService', () => {
   let service: CalendarIntegrationService;
@@ -1198,6 +1199,79 @@ END:VCALENDAR`;
       expect(snackArg.translateParams?.errTxt).not.toContain('SECRET_TOKEN');
       expect(JSON.stringify(snackArg)).not.toContain('SECRET_TOKEN');
     }));
+
+    // Fork: on Android a failing feed is logged, not shown as an error snack.
+    describe('on Android', () => {
+      let androidService: CalendarIntegrationService;
+      let androidHttpMock: HttpTestingController;
+
+      beforeEach(() => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          imports: [HttpClientTestingModule],
+          providers: [
+            CalendarIntegrationService,
+            provideMockStore({
+              selectors: [
+                { selector: selectCalendarProviders, value: [] },
+                { selector: selectEnabledIssueProviders, value: [] },
+                { selector: selectAllCalendarTaskEventIds, value: [] },
+              ],
+            }),
+            { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: true },
+          ],
+        });
+        androidService = TestBed.inject(CalendarIntegrationService);
+        androidHttpMock = TestBed.inject(HttpTestingController);
+        store = TestBed.inject(MockStore);
+        mockSnackService.open.calls.reset();
+      });
+
+      it('should not show a snack when the feed request fails', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        let result: unknown;
+        const sub = androidService.requestEvents$(mockProvider).subscribe((val) => {
+          result = val;
+        });
+        subscriptions.push(sub);
+
+        androidHttpMock
+          .expectOne(mockProvider.icalUrl)
+          .flush('nope', { status: 404, statusText: 'Not Found' });
+
+        flush();
+        expect(result).toEqual([]);
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      }));
+
+      it('should not show a snack when the feed returns no iCal data', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        const sub = androidService.requestEvents$(mockProvider).subscribe();
+        subscriptions.push(sub);
+
+        androidHttpMock.expectOne(mockProvider.icalUrl).flush('<html>not ical</html>');
+
+        flush();
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      }));
+
+      it('should still forward the error when isForwardError=true', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        let caughtError: unknown;
+        const sub = androidService
+          .requestEvents$(mockProvider, Date.now(), Date.now() + 86_400_000, true)
+          .subscribe({ error: (err) => (caughtError = err) });
+        subscriptions.push(sub);
+
+        androidHttpMock.expectOne(mockProvider.icalUrl).flush('<html>not ical</html>');
+
+        flush();
+        expect(caughtError).toBeInstanceOf(NotIcalResponseError);
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      }));
+    });
   });
 
   describe('_getCombinedRefreshInterval', () => {

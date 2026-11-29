@@ -47,6 +47,7 @@ import {
 } from '../issue/issue.model';
 import { CalendarProviderCfg } from '../issue/providers/calendar/calendar.model';
 import { CORS_SKIP_EXTRA_HEADERS, IS_WEB_BROWSER } from '../../app.constants';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { Log } from '../../core/log';
 import { getErrorTxt } from '../../util/get-error-text';
 import {
@@ -81,6 +82,7 @@ export class CalendarIntegrationService {
   private _pluginHttp = inject(PluginHttpService);
   private _hiddenEventsService = inject(HiddenCalendarEventsService);
   private _taskArchiveService = inject(TaskArchiveService);
+  private _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
   private _refreshTrigger$ = new Subject<void>();
 
   /**
@@ -467,7 +469,12 @@ export class CalendarIntegrationService {
             name: (err as Error)?.name,
             status: (err as { status?: number })?.status,
           });
-          if (err instanceof NotIcalResponseError) {
+          // Fork decision: on Android the feed is fetched natively through
+          // Capacitor's localhost proxy and a failure there repeats on every
+          // poll, so log it (above) instead of interrupting with a snack.
+          if (this._isAndroidWebView) {
+            // nothing shown; fall through to forward or swallow the error
+          } else if (err instanceof NotIcalResponseError) {
             this._snackService.open({
               type: 'ERROR',
               msg: T.F.CALENDARS.S.CAL_PROVIDER_NOT_ICAL,
