@@ -89,6 +89,19 @@ describe('PlannerComponent', () => {
   });
 
   describe('daysWithTasks', () => {
+    // Fork: the planner hides done tasks, so a day with only done ones is empty.
+    it('does not mark a day whose tasks are all done', () => {
+      days$.next([
+        {
+          ...makePlannerDay('2026-02-16', 0),
+          tasks: [{ id: 'x', isDone: true }] as any,
+        },
+      ]);
+      fixture.detectChanges();
+
+      expect(component.daysWithTasks().has('2026-02-16')).toBeFalse();
+    });
+
     it('should return a Set of day dates where tasks.length > 0', () => {
       days$.next([
         makePlannerDay('2026-02-16', 2),

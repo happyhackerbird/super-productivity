@@ -3,6 +3,7 @@ import { PlannerPlanViewComponent } from './planner-plan-view.component';
 import { PlannerService } from '../planner.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, of } from 'rxjs';
+import { PlannerDay } from '../planner.model';
 import {
   selectUndoneOverdue,
   selectUndoneOverdueDeadlineTasks,
@@ -42,6 +43,25 @@ describe('PlannerPlanViewComponent', () => {
 
   afterEach(() => {
     TestBed.inject(MockStore).resetSelectors();
+  });
+
+  // Fork: the planner shows only what is left to do.
+  it('hides done tasks from the days it shows', () => {
+    mockPlannerService.days$ = of([
+      {
+        dayDate: '2026-05-11',
+        itemsTotal: 2,
+        tasks: [{ id: 'a' }, { id: 'b', isDone: true }],
+        scheduledIItems: [],
+      } as unknown as PlannerDay,
+    ]);
+    const viewFixture = TestBed.createComponent(PlannerPlanViewComponent);
+    let days: PlannerDay[] = [];
+    viewFixture.componentInstance.days$.subscribe((d) => (days = d));
+
+    expect(days[0].tasks.map((t) => t.id)).toEqual(['a']);
+    expect(days[0].itemsTotal).toBe(1);
+    viewFixture.destroy();
   });
 
   it('should call resetScrollState on destroy', () => {

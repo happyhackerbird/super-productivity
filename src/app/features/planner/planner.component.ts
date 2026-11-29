@@ -42,13 +42,14 @@ export class PlannerComponent {
   daysWithTasks = computed<ReadonlySet<string>>(() => {
     const days = this._days();
     const plannerDayMap = this._plannerDayMap();
+    // Fork: the plan view hides done tasks, so only open ones mark a day.
     const dayDates = new Set(
       Object.entries(plannerDayMap)
-        .filter(([, tasks]) => tasks.length > 0)
+        .filter(([, tasks]) => tasks.some((t) => !t.isDone))
         .map(([dayDate]) => dayDate),
     );
     for (const day of days) {
-      if (day.tasks.length > 0) {
+      if (day.tasks.some((t) => !t.isDone)) {
         dayDates.add(day.dayDate);
       }
     }

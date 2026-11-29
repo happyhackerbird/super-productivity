@@ -448,6 +448,43 @@ describe('PlannerTaskComponent', () => {
       scope.remove();
     }));
 
+    // Fork: the plan view hides done tasks, so a completed row goes away there too.
+    it('moves focus after completion removes the focused row in the plan view', fakeAsync(() => {
+      config = {
+        ...DEFAULT_GLOBAL_CONFIG,
+        keyboard: { ...DEFAULT_GLOBAL_CONFIG.keyboard, taskToggleDone: 'D' },
+      };
+      const view = document.createElement('planner-plan-view');
+      const scope = document.createElement('planner-day');
+      scope.setAttribute('data-planner-selection-scope', '2026-09-13');
+      view.appendChild(scope);
+      document.body.appendChild(view);
+      const { fixture, component } = create(makeTask(), true);
+      const host = fixture.nativeElement as HTMLElement;
+      const next = document.createElement('planner-task');
+      next.setAttribute('data-task-id', 'next');
+      next.setAttribute('data-task-selectable', 'true');
+      scope.append(host, next);
+      multiSelectMock.findLiveRowEl.and.callFake((id: string) =>
+        id === 'next' ? next : null,
+      );
+      spyOn(next, 'focus');
+      host.focus();
+      taskServiceMock.toggleDoneWithAnimation.and.callFake(() =>
+        window.setTimeout(() => {
+          component.ngOnDestroy();
+          host.remove();
+        }, 200),
+      );
+
+      component.onTaskShortcut(shortcutEvent('d'));
+      tick(200);
+      tick();
+
+      expect(next.focus).toHaveBeenCalled();
+      view.remove();
+    }));
+
     for (const action of ['delete', 'unschedule', 'complete'] as const) {
       it(`focuses the next available add button after ${action} removes the last overdue card`, fakeAsync(() => {
         config = {
@@ -844,6 +881,45 @@ describe('PlannerTaskComponent', () => {
         }
       )._reorderAllDay('up');
       expect(storeMock.dispatch).not.toHaveBeenCalled();
+      scope.remove();
+    });
+
+    // Fork: the plan view hides done tasks, so row positions are not positions
+    // in the stored order of the day.
+    it('moves by the stored order when hidden done tasks sit between the rows', () => {
+      const DAY = '2026-09-13';
+      (storeMock as unknown as { select: jasmine.Spy }).select = jasmine
+        .createSpy('select')
+        .and.returnValue(of({ days: { [DAY]: ['a', 'x', 't1'] } }));
+      const scope = document.createElement('planner-day');
+      scope.setAttribute('data-planner-selection-scope', DAY);
+      const normal = document.createElement('div');
+      normal.className = 'normal-tasks';
+      scope.appendChild(normal);
+      const addRow = (id: string): HTMLElement => {
+        const row = document.createElement('planner-task');
+        row.setAttribute('data-task-id', id);
+        row.setAttribute('data-task-selectable', 'true');
+        normal.appendChild(row);
+        return row;
+      };
+      addRow('a');
+      const host = addRow('t1');
+      document.body.appendChild(scope);
+      const { component } = create(makeTask(), true, DAY);
+      (
+        component as unknown as { _elementRef: { nativeElement: HTMLElement } }
+      )._elementRef.nativeElement = host;
+
+      (
+        component as unknown as {
+          _reorderAllDay: (direction: 'up' | 'down' | 'top' | 'bottom') => void;
+        }
+      )._reorderAllDay('up');
+
+      expect(storeMock.dispatch).toHaveBeenCalledOnceWith(
+        PlannerActions.moveInList({ targetDay: DAY, fromIndex: 2, toIndex: 0 }),
+      );
       scope.remove();
     });
   });

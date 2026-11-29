@@ -24,6 +24,9 @@ import { isMultiEntityOperation } from '../../../op-log/util/get-op-entity-ids.u
 import { PersistentActionMeta } from '../../../op-log/core/persistent-action.interface';
 import { Action } from '@ngrx/store';
 import { PLANNER_SECOND_LIST_GROUP } from '../store/planner-task-groups.util';
+import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
+import { WorkContextType } from '../../work-context/work-context.model';
+import { TODAY_TAG } from '../../tag/tag.const';
 
 describe('PlannerDayComponent', () => {
   const createComponent = (
@@ -137,6 +140,8 @@ describe('PlannerDayComponent', () => {
     const createForDrop = (
       isTaskGroupingEnabled: boolean,
       day: Partial<PlannerDay>,
+      dayTaskIds: string[] = ['a', 'b', 'c'],
+      todayTaskIds: string[] = [],
     ): { component: PlannerDayComponent; dispatch: jasmine.Spy } => {
       TestBed.configureTestingModule({
         imports: [PlannerDayComponent],
@@ -146,12 +151,12 @@ describe('PlannerDayComponent', () => {
               {
                 selector: selectPlannerState,
                 value: {
-                  days: { [DAY]: ['a', 'b', 'c'] },
+                  days: { [DAY]: dayTaskIds },
                   addPlannedTasksDialogLastShown: undefined,
                 },
               },
-              { selector: selectTodayTaskIds, value: [] },
-              { selector: selectTodayTagTaskIds, value: [] },
+              { selector: selectTodayTaskIds, value: todayTaskIds },
+              { selector: selectTodayTagTaskIds, value: todayTaskIds },
             ],
           }),
           { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
@@ -335,11 +340,116 @@ describe('PlannerDayComponent', () => {
       const { component, dispatch } = createForDrop(false, {
         taskGroups: [{ id: 'g1', tasks: [grouped] }],
       });
-      component.drop('TODO', [task('a'), task('b'), grouped], dropEv(grouped));
+      component.drop(
+        'TODO',
+        [task('a'), task('b'), grouped],
+        dropEv(grouped, { previousIndex: 2 }),
+      );
 
       expect(dispatch).toHaveBeenCalledOnceWith(
-        PlannerActions.moveInList({ targetDay: DAY, fromIndex: 0, toIndex: 1 }),
+        PlannerActions.moveInList({ targetDay: DAY, fromIndex: 2, toIndex: 1 }),
       );
+    });
+
+    // Fork: done tasks are hidden, so a drop index of the shown list has to be
+    // mapped to the stored order of the day by the task shown there.
+    describe('with hidden done tasks', () => {
+      const OTHER_DAY = '2026-05-12';
+      const fromOtherDay = { data: OTHER_DAY, element } as never;
+
+      it('reorders past a hidden done task', () => {
+        // stored a, b(done), c — shown a, c; a dragged below c
+        const { component, dispatch } = createForDrop(true, { taskGroups: [] });
+        component.drop('TODO', [task('a'), task('c')], dropEv(task('a')));
+
+        expect(dispatch).toHaveBeenCalledOnceWith(
+          PlannerActions.moveInList({ targetDay: DAY, fromIndex: 0, toIndex: 2 }),
+        );
+      });
+
+      it('puts a task dropped below the last shown task at the end of the day', () => {
+        const { component, dispatch } = createForDrop(true, { taskGroups: [] }, [
+          'd',
+          'a',
+          'c',
+        ]);
+        const moved = task('x');
+        component.drop(
+          'TODO',
+          [task('a'), task('c')],
+          dropEv(moved, { previousContainer: fromOtherDay, currentIndex: 2 }),
+        );
+
+        expect(dispatch).toHaveBeenCalledOnceWith(
+          PlannerActions.transferTask({
+            task: moved,
+            prevDay: OTHER_DAY,
+            newDay: DAY,
+            targetIndex: 3,
+            today: '2026-05-10',
+            targetTaskId: undefined,
+          }),
+        );
+      });
+
+      it('puts a transferred task before the task shown at the drop index', () => {
+        const { component, dispatch } = createForDrop(true, { taskGroups: [] }, [
+          'd',
+          'e',
+          'a',
+          'c',
+        ]);
+        const moved = task('x');
+        component.drop(
+          'TODO',
+          [task('a'), task('c')],
+          dropEv(moved, { previousContainer: fromOtherDay, currentIndex: 1 }),
+        );
+
+        expect(dispatch).toHaveBeenCalledOnceWith(
+          PlannerActions.transferTask({
+            task: moved,
+            prevDay: OTHER_DAY,
+            newDay: DAY,
+            targetIndex: 3,
+            today: '2026-05-10',
+            targetTaskId: 'c',
+          }),
+        );
+      });
+
+      // A group of only done tasks is hidden, so a day can look ungrouped while
+      // its stored order still holds those tasks.
+      it('places a task dragged down in today after the shown task above it', () => {
+        const TODAY = '2026-05-10';
+        const todayList = { data: TODAY, element } as never;
+        const { component, dispatch } = createForDrop(
+          true,
+          { dayDate: TODAY, isToday: true, taskGroups: [] },
+          [],
+          ['a', 'b', 'c', 'd'],
+        );
+        component.drop(
+          'TODO',
+          [task('a'), task('b'), task('c')],
+          dropEv(task('a'), {
+            container: todayList,
+            previousContainer: todayList,
+            currentIndex: 2,
+          }),
+        );
+
+        expect(dispatch).toHaveBeenCalledOnceWith(
+          moveTaskInTodayList({
+            taskId: 'a',
+            afterTaskId: 'c',
+            workContextType: WorkContextType.TAG,
+            workContextId: TODAY_TAG.id,
+            src: 'UNDONE',
+            target: 'UNDONE',
+          }),
+        );
+      });
     });
 
     // Sync: a bulk update naming every member would be one multi-entity op,

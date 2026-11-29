@@ -171,10 +171,10 @@ export class PlannerDayComponent {
       }
       return;
     } else if (targetList === 'TODO') {
-      if (
-        this.isTaskGroupingEnabled() &&
-        (!!this.day.taskGroups?.length || !!task.plannerGroup)
-      ) {
+      // Fork: the plan view hides done tasks (and groups of only done tasks),
+      // so its lists are only a part of the day's stored order. planGroupDrop
+      // places by task id, which index-based moves cannot.
+      if (this.isTaskGroupingEnabled()) {
         this._dropInTaskList(null, allItems as TaskCopy[], ev);
         return;
       }

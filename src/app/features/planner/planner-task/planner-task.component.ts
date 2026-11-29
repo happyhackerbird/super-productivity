@@ -753,8 +753,9 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
               ? moveTaskToTopInTodayList(props)
               : moveTaskToBottomInTodayList(props);
       this._store.dispatch(action);
-    } else if (groupedList) {
-      // the rows are only a part of the day, so look up their position in it
+    } else {
+      // the rows are only a part of the day (a list of it, or the plan view
+      // without done tasks), so look up their position in it
       const targetTaskId = rows[toIndex].getAttribute('data-task-id') as string;
       this._store
         .select(selectPlannerState)
@@ -773,10 +774,6 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
             );
           }
         });
-    } else {
-      this._store.dispatch(
-        PlannerActions.moveInList({ targetDay: day, fromIndex, toIndex }),
-      );
     }
     this._restoreFocus(this.task().id, null, fallbackEl);
   }
@@ -796,7 +793,12 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private _runCompletionWithFocus(): void {
     const host = this._elementRef.nativeElement as HTMLElement;
-    if (this.task().isDone || (!this._cardList && !host.closest('planner-day-overdue'))) {
+    // rows that go away once done: overdue cards, card lists, and (fork) the
+    // plan view, which hides done tasks
+    if (
+      this.task().isDone ||
+      (!this._cardList && !host.closest('planner-day-overdue, planner-plan-view'))
+    ) {
       this._runMutationWithFocus(() => this.toggleTaskDone());
       return;
     }

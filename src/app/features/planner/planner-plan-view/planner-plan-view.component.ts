@@ -9,7 +9,9 @@ import {
   viewChildren,
 } from '@angular/core';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { T } from '../../../t.const';
+import { hideDonePlannerTasks } from '../planner-day/hide-done-planner-tasks.util';
 import { PlannerDay } from '../planner.model';
 import { PlannerService } from '../planner.service';
 import { PlannerDayComponent } from '../planner-day/planner-day.component';
@@ -42,7 +44,10 @@ export class PlannerPlanViewComponent {
 
   overdue$ = this._store.select(selectUndoneOverdue);
   overdueDeadlines$ = this._store.select(selectUndoneOverdueDeadlineTasks);
-  days$: Observable<PlannerDay[]> = this._plannerService.days$;
+  // Fork: the plan view shows only what is left to do.
+  days$: Observable<PlannerDay[]> = this._plannerService.days$.pipe(
+    map((days) => days.map(hideDonePlannerTasks)),
+  );
   isLoadingMore$ = this._plannerService.isLoadingMore$;
 
   dayElements = viewChildren(PlannerDayComponent, { read: ElementRef });
